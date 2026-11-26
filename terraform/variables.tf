@@ -184,7 +184,7 @@ variable "cicd_service_account_id" {
 variable "github_repository" {
   description = "GitHub repository (owner/name) trusted by Workload Identity Federation for push deployments."
   type        = string
-  default     = "jackbetcher-work/edgar_capstone"
+  default     = "cloud-ai-fde/jackbetcher-betcher-edgar-capstone"
 }
 
 variable "deletion_protection" {
