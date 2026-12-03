@@ -12,6 +12,48 @@ data "google_project" "current" {
   depends_on = [google_project_service.crm_api]
 }
 
+data "google_organization" "current" {
+  count = var.enable_panelists_cloud_identity_group ? 1 : 0
+
+  domain = var.organization_domain
+
+  depends_on = [google_project_service.crm_api]
+}
+
+# Terraform-managed Cloud Identity group for capstone panelists (keeps IAP strictly group/domain-based).
+resource "google_cloud_identity_group" "capstone_panelists" {
+  count = var.enable_panelists_cloud_identity_group ? 1 : 0
+
+  display_name         = var.panelists_group_display_name
+  description          = "IAP access group for SEC EDGAR Analyst capstone panelists."
+  parent               = "customers/${data.google_organization.current[0].directory_customer_id}"
+  initial_group_config = "WITH_INITIAL_OWNER"
+
+  group_key {
+    id = var.panelists_group_id
+  }
+
+  labels = {
+    "cloudidentity.googleapis.com/groups.discussion_forum" = ""
+  }
+
+  depends_on = [google_project_service.required_apis]
+}
+
+resource "google_cloud_identity_group_membership" "capstone_panelists_members" {
+  for_each = var.enable_panelists_cloud_identity_group ? toset(var.panelists_group_members) : toset([])
+
+  group = google_cloud_identity_group.capstone_panelists[0].id
+
+  preferred_member_key {
+    id = each.value
+  }
+
+  roles {
+    name = "MEMBER"
+  }
+}
+
 locals {
   cloud_run_direct_iap = var.enable_cloud_run_service
 
@@ -22,7 +64,10 @@ locals {
     : null
   )
 
-  effective_iap_group_principals = toset(var.iap_authorized_principals)
+  effective_iap_group_principals = toset(concat(
+    var.iap_authorized_principals,
+    var.enable_panelists_cloud_identity_group ? ["group:${var.panelists_group_id}"] : [],
+  ))
 }
 
 # The IAP service agent (service-<PROJECT_NUMBER>@gcp-sa-iap.iam.gserviceaccount.com)
@@ -69,4 +114,6 @@ resource "google_iap_web_cloud_run_service_iam_member" "cloud_run_authorized_acc
   cloud_run_service_name = google_cloud_run_v2_service.sec_edgar_analyst[0].name
   role                   = "roles/iap.httpsResourceAccessor"
   member                 = each.value
+
+  depends_on = [google_cloud_identity_group.capstone_panelists]
 }

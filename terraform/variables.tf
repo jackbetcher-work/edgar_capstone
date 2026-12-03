@@ -221,6 +221,42 @@ variable "iap_authorized_principals" {
   }
 }
 
+variable "enable_panelists_cloud_identity_group" {
+  description = "Whether Terraform should create and manage a Cloud Identity group for capstone panelists and grant it IAP access."
+  type        = bool
+  default     = true
+}
+
+variable "organization_domain" {
+  description = "Google Workspace / Cloud Identity organization domain hosting the managed panelists group."
+  type        = string
+  default     = "jackbetcher.altostrat.com"
+}
+
+variable "panelists_group_id" {
+  description = "Email address (group key) of the Terraform-managed Cloud Identity group for capstone panelists."
+  type        = string
+  default     = "capstone-panelists@jackbetcher.altostrat.com"
+}
+
+variable "panelists_group_display_name" {
+  description = "Display name of the Terraform-managed Cloud Identity group for capstone panelists."
+  type        = string
+  default     = "SEC EDGAR Capstone Panelists"
+}
+
+variable "panelists_group_members" {
+  description = "Email addresses added as members of the Terraform-managed capstone panelists Cloud Identity group."
+  type        = list(string)
+  default = [
+    "henryzy@google.com",
+    "iandewancker@google.com",
+    "jackbetcher@google.com",
+    "stonejoe@google.com",
+    "vivienwoo@google.com",
+  ]
+}
+
 variable "labels" {
   description = "Standard resource labels applied across BigQuery, Cloud Run, and monitoring resources. Keys must stay unique after hyphen->underscore normalization: Cloud Logging copies Cloud Run labels onto LogEntry.labels, and the BigQuery log sink maps both `managed_by` and `managed-by` to the same `labels.managed_by` column (table_invalid_schema)."
   type        = map(string)

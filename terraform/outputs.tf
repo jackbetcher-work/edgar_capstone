@@ -131,6 +131,16 @@ output "iap_authorized_principals" {
   value       = sort(tolist(local.effective_iap_group_principals))
 }
 
+output "panelists_group_email" {
+  description = "Email address of the Terraform-managed Cloud Identity group for capstone panelists."
+  value       = var.enable_panelists_cloud_identity_group ? google_cloud_identity_group.capstone_panelists[0].group_key[0].id : null
+}
+
+output "panelists_group_members" {
+  description = "Member emails managed in the capstone panelists Cloud Identity group."
+  value       = var.enable_panelists_cloud_identity_group ? sort(tolist(toset(var.panelists_group_members))) : []
+}
+
 output "model_armor_template_name" {
   description = "Full resource name of the regional Google Cloud Model Armor guardrail template."
   value       = var.enable_model_armor ? google_model_armor_template.sec_edgar_analyst_armor[0].name : null
