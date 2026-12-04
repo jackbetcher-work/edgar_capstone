@@ -163,6 +163,8 @@ def test_dockerfile_and_streamlined_terraform_definitions() -> None:
     assert re.search(r"auto_create_subnetworks\s*=\s*false", network_tf)
     assert re.search(r"private_ip_google_access\s*=\s*true", network_tf)
     assert 'resource "google_dns_managed_zone" "private_googleapis"' in network_tf
+    assert 'resource "google_dns_managed_zone" "rep_googleapis_forwarding"' in network_tf
+    assert 'dns_name    = "rep.googleapis.com."' in network_tf
     assert 'resource "google_compute_firewall" "deny_all_ingress"' in network_tf
     assert 'resource "google_compute_firewall" "deny_all_egress"' in network_tf
     assert 'resource "google_compute_firewall" "allow_egress_private_google_apis"' in network_tf

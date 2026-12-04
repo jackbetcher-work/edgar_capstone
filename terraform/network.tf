@@ -80,6 +80,42 @@ resource "google_dns_record_set" "private_googleapis_cname" {
 }
 
 # ------------------------------------------------------------------------------
+# Regional Endpoints DNS Forwarding Zone (*.rep.googleapis.com)
+# ------------------------------------------------------------------------------
+# Private Google Access VIPs (199.36.153.8/30) do not serve regional endpoint
+# (*.rep.googleapis.com) TLS certificates (e.g. modelarmor.<region>.rep.googleapis.com).
+# A more-specific private forwarding zone overrides the *.googleapis.com wildcard
+# so regional endpoints resolve to their genuine Google regional IPs.
+resource "google_dns_managed_zone" "rep_googleapis_forwarding" {
+  count = var.enable_vpc_egress ? 1 : 0
+
+  project     = var.project_id
+  name        = "${var.vpc_network_name}-rep-googleapis-forwarding"
+  dns_name    = "rep.googleapis.com."
+  description = "Forward *.rep.googleapis.com regional endpoints (e.g., Model Armor) to public DNS."
+  visibility  = "private"
+
+  private_visibility_config {
+    networks {
+      network_url = google_compute_network.sec_edgar_vpc[0].id
+    }
+  }
+
+  forwarding_config {
+    target_name_servers {
+      ipv4_address    = "8.8.8.8"
+      forwarding_path = "default"
+    }
+    target_name_servers {
+      ipv4_address    = "8.8.4.4"
+      forwarding_path = "default"
+    }
+  }
+
+  depends_on = [google_project_service.required_apis]
+}
+
+# ------------------------------------------------------------------------------
 # Regional Cloud Router & Cloud NAT (HTTPS egress for IAP JWKS on www.gstatic.com)
 # ------------------------------------------------------------------------------
 resource "google_compute_router" "egress_router" {
