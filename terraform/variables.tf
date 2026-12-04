@@ -181,10 +181,18 @@ variable "cicd_service_account_id" {
   default     = "sec-edgar-cicd-sa"
 }
 
-variable "github_repository" {
-  description = "GitHub repository (owner/name) trusted by Workload Identity Federation for push deployments."
-  type        = string
-  default     = "cloud-ai-fde/jackbetcher-betcher-edgar-capstone"
+variable "github_repositories" {
+  description = "Allowlist of GitHub repositories (owner/name) trusted by Workload Identity Federation for push deployments."
+  type        = list(string)
+  default = [
+    "cloud-ai-fde/jackbetcher-betcher-edgar-capstone",
+    "jackbetcher-work/edgar_capstone",
+  ]
+
+  validation {
+    condition     = length(var.github_repositories) > 0 && alltrue([for r in var.github_repositories : can(regex("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", r))])
+    error_message = "github_repositories must be a non-empty list of owner/repo strings."
+  }
 }
 
 variable "deletion_protection" {
