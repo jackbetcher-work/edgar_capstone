@@ -8,10 +8,8 @@ same trace, so Cloud Trace shows where the latency goes and populates the
       -> FastAPI server span            (opentelemetry-instrumentation-fastapi)
         -> app spans                    (`@traced` / `start_span`: guardrails, scope
                                          resolution, RAG retrieval, ReAct loop, tools)
-          -> Google ADK agent/LLM/tool spans (`gcp.vertex.agent` tracer, global provider)
-          -> Google GenAI SDK spans & events (opentelemetry-instrumentation-google-genai:
-                                              `gen_ai.input.messages`, `gen_ai.output.messages`,
-                                              `gen_ai.client.inference.operation.details`)
+          -> Google ADK agent/LLM/tool spans (`gcp.vertex.agent` tracer, global provider:
+                                               built-in `call_llm` & `execute_tool` spans)
           -> outbound HTTP client spans (opentelemetry-instrumentation-httpx: Vertex AI
                                          Gemini, BigQuery, Firestore, Model Armor, ...)
 
@@ -161,7 +159,6 @@ class TracingConfig:
     instrument_httpx: bool = True
     instrument_requests: bool = True
     instrument_grpc: bool = True
-    instrument_genai: bool = True
 
     @classmethod
     def from_env(cls) -> TracingConfig:
@@ -212,7 +209,6 @@ class TracingConfig:
             instrument_httpx=env_bool("EDGAR_TRACE_INSTRUMENT_HTTPX", True),
             instrument_requests=env_bool("EDGAR_TRACE_INSTRUMENT_REQUESTS", True),
             instrument_grpc=env_bool("EDGAR_TRACE_INSTRUMENT_GRPC", True),
-            instrument_genai=env_bool("EDGAR_TRACE_INSTRUMENT_GENAI", True),
         )
 
 
@@ -240,7 +236,6 @@ class _TracingState:
         self.httpx_instrumented: bool = False
         self.requests_instrumented: bool = False
         self.grpc_instrumented: bool = False
-        self.genai_instrumented: bool = False
         self.propagators: tuple[str, ...] = ()
         self.last_error: str | None = None
 
@@ -418,28 +413,6 @@ def _instrument_grpc(provider: TracerProvider) -> bool:
     return True
 
 
-def _instrument_google_genai(
-    provider: TracerProvider,
-    logger_provider: LoggerProvider | None,
-) -> bool:
-    """Instrument the Google GenAI SDK so LLM calls emit GenAI semconv spans and events."""
-    try:
-        from opentelemetry.instrumentation.google_genai import GoogleGenAiSdkInstrumentor
-    except ImportError:
-        logger.warning(
-            "opentelemetry-instrumentation-google-genai unavailable; install google-adk[otel] "
-            "to populate the Cloud Trace Explorer Inputs/Outputs tab for Gemini generations."
-        )
-        return False
-    instrumentor = GoogleGenAiSdkInstrumentor()
-    if not instrumentor.is_instrumented_by_opentelemetry:
-        kwargs: dict[str, Any] = {"tracer_provider": provider}
-        if logger_provider is not None:
-            kwargs["logger_provider"] = logger_provider
-        instrumentor.instrument(**kwargs)
-    return True
-
-
 def configure_tracing(
     config: TracingConfig | None = None,
     *,
@@ -529,8 +502,6 @@ def configure_tracing(
             _STATE.requests_instrumented = _instrument_requests(provider)
         if cfg.instrument_grpc:
             _STATE.grpc_instrumented = _instrument_grpc(provider)
-        if cfg.instrument_genai:
-            _STATE.genai_instrumented = _instrument_google_genai(provider, logger_provider)
 
         _STATE.provider = provider
         _STATE.logger_provider = logger_provider
@@ -543,7 +514,6 @@ def configure_tracing(
                     "event": "tracing_configured",
                     "trace_exporter": exporter_name,
                     "otel_logging_enabled": _STATE.otel_logging_enabled,
-                    "genai_instrumented": _STATE.genai_instrumented,
                     "capture_message_content_mode": cfg.capture_message_content_mode,
                     "semconv_stability_opt_in": cfg.semconv_stability_opt_in,
                     "agent_engine_telemetry_enabled": cfg.agent_engine_telemetry_enabled,
@@ -617,7 +587,6 @@ def tracing_status_metadata() -> dict[str, Any]:
         httpx_instrumented = _STATE.httpx_instrumented
         requests_instrumented = _STATE.requests_instrumented
         grpc_instrumented = _STATE.grpc_instrumented
-        genai_instrumented = _STATE.genai_instrumented
         propagators = list(_STATE.propagators)
         last_error = _STATE.last_error
     return {
@@ -633,7 +602,6 @@ def tracing_status_metadata() -> dict[str, Any]:
         "httpx_instrumented": httpx_instrumented,
         "requests_instrumented": requests_instrumented,
         "grpc_instrumented": grpc_instrumented,
-        "genai_instrumented": genai_instrumented,
         "capture_message_content": cfg.capture_message_content,
         "capture_message_content_mode": cfg.capture_message_content_mode,
         "semconv_stability_opt_in": cfg.semconv_stability_opt_in,

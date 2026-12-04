@@ -582,9 +582,8 @@ def test_genai_otel_env_and_gcp_otlp_exporter_auto_config(
         tracing_status_metadata,
     )
 
-    # Active app startup config populates GenAI Inputs/Outputs env vars and instruments GenAI SDK.
+    # Active app startup config populates GenAI Inputs/Outputs env vars for ADK call_llm spans.
     status = tracing_status_metadata()
-    assert status["genai_instrumented"] is True
     assert status["requests_instrumented"] is True
     assert status["grpc_instrumented"] is True
     assert status["capture_message_content"] is True
@@ -645,87 +644,12 @@ def test_genai_otel_env_and_gcp_otlp_exporter_auto_config(
     assert os.environ.get(AGENT_ENGINE_ENABLE_TELEMETRY_ENV) == "true"
 
 
-def test_genai_sdk_and_adk_populate_cloud_trace_inputs_and_outputs(
+def test_adk_call_llm_and_tool_spans_populate_cloud_trace_inputs_and_outputs(
     spans: InMemorySpanExporter,
     fake_gcp_adapters: Any,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Verifies GenAI SDK spans/events and ADK tool spans carry Cloud Trace Inputs/Outputs attrs."""
-    import httpx
-    from google import genai
-    from google.genai import types as genai_types
-    from opentelemetry.sdk._logs.export import InMemoryLogRecordExporter, SimpleLogRecordProcessor
-
-    log_exporter = InMemoryLogRecordExporter()
-    configure_tracing(extra_log_record_processors=[SimpleLogRecordProcessor(log_exporter)])
-
-    # 1. Mocked google.genai.Client exercises GoogleGenAiSdkInstrumentor end-to-end (offline).
-    def _mock_gemini_handler(_request: httpx.Request) -> httpx.Response:
-        return httpx.Response(
-            200,
-            json={
-                "candidates": [
-                    {
-                        "content": {
-                            "role": "model",
-                            "parts": [{"text": "NVDA revenue rose sharply in FY2026."}],
-                        },
-                        "finishReason": "STOP",
-                    }
-                ],
-                "usageMetadata": {
-                    "promptTokenCount": 24,
-                    "candidatesTokenCount": 9,
-                    "totalTokenCount": 33,
-                },
-                "modelVersion": "gemini-3.8-flash",
-                "responseId": "resp-test-1",
-            },
-        )
-
-    mock_http = httpx.Client(transport=httpx.MockTransport(_mock_gemini_handler))
-    genai_client = genai.Client(
-        api_key="test-key",
-        http_options=genai_types.HttpOptions(httpx_client=mock_http),
-    )
-    with start_span("unit.genai_parent") as parent_span:
-        parent_trace_id = format(parent_span.get_span_context().trace_id, "032x")
-        reply = genai_client.models.generate_content(
-            model="gemini-3.8-flash",
-            contents="Summarize NVIDIA FY2026 revenue growth.",
-            config=genai_types.GenerateContentConfig(
-                system_instruction="You are a financial analyst.",
-                max_output_tokens=64,
-            ),
-        )
-    assert "NVDA revenue rose sharply" in (reply.text or "")
-
-    genai_spans = [
-        s
-        for s in spans.get_finished_spans()
-        if format(s.context.trace_id, "032x") == parent_trace_id
-        and s.attributes
-        and s.attributes.get("gen_ai.operation.name") == "generate_content"
-    ]
-    assert len(genai_spans) == 1
-    g_attrs = genai_spans[0].attributes or {}
-    assert "Summarize NVIDIA FY2026 revenue growth." in str(g_attrs.get("gen_ai.input.messages"))
-    assert "NVDA revenue rose sharply" in str(g_attrs.get("gen_ai.output.messages"))
-    assert "You are a financial analyst." in str(g_attrs.get("gen_ai.system_instructions"))
-
-    completion_events = [
-        rec
-        for rec in log_exporter.get_finished_logs()
-        if rec.log_record.event_name == "gen_ai.client.inference.operation.details"
-        and format(rec.log_record.trace_id, "032x") == parent_trace_id
-    ]
-    assert len(completion_events) == 1
-    ev_attrs = completion_events[0].log_record.attributes or {}
-    assert "gen_ai.input.messages" in ev_attrs
-    assert "gen_ai.output.messages" in ev_attrs
-    assert "gen_ai.system_instructions" in ev_attrs
-
-    # 2. ADK tool execution spans also carry tool call arguments & results for Cloud Trace.
+    """Verifies ADK built-in call_llm and execute_tool spans carry Cloud Trace Inputs/Outputs."""
     patch_http_chat_llms(
         monkeypatch,
         reasoning_llm=ScriptedAnalystLlm(
@@ -756,12 +680,25 @@ def test_genai_sdk_and_adk_populate_cloud_trace_inputs_and_outputs(
         },
     )
     assert resp.status_code == 200
-    tool_spans = [
+    trace_spans = [
         s
         for s in spans.get_finished_spans()
         if format(s.context.trace_id, "032x") == UPSTREAM_TRACE_ID
-        and s.attributes
-        and s.attributes.get("gen_ai.operation.name") == "execute_tool"
+    ]
+    llm_spans = [
+        s
+        for s in trace_spans
+        if s.attributes and s.attributes.get("gen_ai.operation.name") == "generate_content"
+    ]
+    assert llm_spans, f"Expected ADK generate_content span, got {[s.name for s in trace_spans]}"
+    llm_attrs = llm_spans[0].attributes or {}
+    assert "gen_ai.request.model" in llm_attrs
+    assert "gen_ai.input.messages" in llm_attrs or "gcp.vertex.agent.llm_request" in llm_attrs
+
+    tool_spans = [
+        s
+        for s in trace_spans
+        if s.attributes and s.attributes.get("gen_ai.operation.name") == "execute_tool"
     ]
     assert tool_spans
     assert "gen_ai.tool.call.arguments" in (tool_spans[0].attributes or {})

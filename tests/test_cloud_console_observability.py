@@ -423,5 +423,4 @@ def test_genai_otel_inputs_outputs_deployment_config_consistency() -> None:
 
     assert "google-adk[otel]" in pyproject
     assert "opentelemetry-exporter-otlp-proto-http" in pyproject
-    assert "opentelemetry-instrumentation-google-genai" in pyproject
     assert "google-cloud-agentplatform" in pyproject

@@ -56,21 +56,24 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-          cache: "pip"
 
-      - name: Install project and test dependencies
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Install locked project and test dependencies from uv.lock
         run: |
-          python -m pip install --upgrade pip
-          pip install -e ".[dev]"
+          uv sync --frozen --extra dev
 
       - name: Verify no secrets or keys are exposed in pipeline or codebase
         run: |
-          python scripts/verify_no_secrets.py
+          uv run python scripts/verify_no_secrets.py
 
       - name: Lint and format-check Python (ruff)
         run: |
-          ruff check --output-format=github .
-          ruff format --check --diff .
+          uv run ruff check --output-format=github .
+          uv run ruff format --check --diff .
 
       - name: Set up Terraform
         uses: hashicorp/setup-terraform@v3
@@ -100,7 +103,7 @@ jobs:
           EDGAR_TELEMETRY_BACKEND: local
           EDGAR_FEEDBACK_BACKEND: local
         run: |
-          pytest -v --tb=short --cov=edgar_capstone --cov-report=term-missing --cov-fail-under=80
+          uv run pytest -v --tb=short --cov=edgar_capstone --cov-report=term-missing --cov-fail-under=80
 
       - name: Set up Node.js 22
         uses: actions/setup-node@v4
@@ -196,12 +199,15 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-          cache: "pip"
 
-      - name: Install project and eval dependencies
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Install locked project and eval dependencies from uv.lock
         run: |
-          python -m pip install --upgrade pip
-          pip install -e ".[dev]"
+          uv sync --frozen --extra dev
 
       - name: Authenticate to Google Cloud via Workload Identity Federation
         id: auth
@@ -221,7 +227,7 @@ jobs:
           EDGAR_FEEDBACK_BACKEND: local
         run: |
           set +e
-          python scripts/run_evals.py --write-bigquery --project-id "${{ env.GCP_PROJECT_ID }}"
+          uv run python scripts/run_evals.py --write-bigquery --project-id "${{ env.GCP_PROJECT_ID }}"
           status=$?
           set -e
           if [ "${status}" -eq 1 ] && [ -f build/evals/latest.json ]; then
