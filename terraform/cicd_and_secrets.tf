@@ -110,6 +110,17 @@ resource "google_cloud_run_v2_service" "sec_edgar_analyst" {
       max_instance_count = 10
     }
 
+    dynamic "vpc_access" {
+      for_each = var.enable_vpc_egress ? [1] : []
+      content {
+        egress = "ALL_TRAFFIC"
+        network_interfaces {
+          network    = google_compute_network.sec_edgar_vpc[0].name
+          subnetwork = google_compute_subnetwork.cloud_run_egress[0].name
+        }
+      }
+    }
+
     containers {
       image = var.cloud_run_initial_image
 

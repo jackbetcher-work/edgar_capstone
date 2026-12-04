@@ -58,6 +58,10 @@ Requires Terraform `>= 1.7`.
   - Only the Google-managed IAP service agent holds `roles/run.invoker`.
   - `google_iap_web_cloud_run_service_iam_member.cloud_run_authorized_accessors` grants `roles/iap.httpsResourceAccessor` to each `iap_authorized_principals` entry (`group:` or `domain:`; individual `user:` bindings are rejected by variable validation).
   - Expected IAP JWT audience (`/projects/<number>/locations/<region>/services/<name>`) is passed to Cloud Run via `INTERNAL_IAP_AUDIENCE`.
+- **Custom VPC, Private Google Access, Direct VPC Egress & Firewall Rules (`terraform/network.tf`):**
+  - Custom-mode VPC (`sec-edgar-vpc`) and regional `/26` subnet (`private_ip_google_access = true`, VPC Flow Logs enabled) attached to Cloud Run via `vpc_access` (`egress = "ALL_TRAFFIC"`).
+  - Private Cloud DNS zone (`googleapis.com.`) routing `*.googleapis.com` to `private.googleapis.com` (`199.36.153.8/30`), paired with regional Cloud Router + Cloud NAT for HTTPS IAP JWKS fetches (`www.gstatic.com`).
+  - Zero-trust VPC firewall rules: default deny all ingress/egress (priority `65534`, logged) with explicit TCP/443 egress allowlists.
 - **Artifact Registry, Keyless GitHub Actions WIF & Cloud Run (`terraform/cicd_and_secrets.tf`, `terraform/ci_live_test_access.tf`):**
   - `google_artifact_registry_repository.sec_edgar_repo`: Docker container repository (`us-central1-docker.pkg.dev/iron-radio-514217-q7/sec-edgar-repo`).
   - `google_iam_workload_identity_pool.github_pool` & `github_provider`: Keyless OIDC authentication for GitHub Actions (`sec-edgar-cicd-sa`, holding `roles/run.developer`, repo-scoped Artifact Registry writer, `roles/iam.serviceAccountUser` on `sec-analyst-sa`, and live-test read access + append-only `eval_results` access).

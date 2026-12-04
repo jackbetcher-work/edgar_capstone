@@ -195,3 +195,13 @@ output "app_url" {
   description = "IAP-protected Cloud Run URL to share with authorized users."
   value       = local.cloud_run_direct_iap ? google_cloud_run_v2_service.sec_edgar_analyst[0].uri : null
 }
+
+output "vpc_network_id" {
+  description = "Resource ID of the custom-mode VPC network backing Cloud Run Direct VPC Egress."
+  value       = var.enable_vpc_egress ? google_compute_network.sec_edgar_vpc[0].id : null
+}
+
+output "vpc_subnetwork_id" {
+  description = "Resource ID of the Private Google Access subnet backing Cloud Run Direct VPC Egress."
+  value       = var.enable_vpc_egress ? google_compute_subnetwork.cloud_run_egress[0].id : null
+}

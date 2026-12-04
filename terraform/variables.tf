@@ -303,3 +303,24 @@ variable "security_block_alert_threshold" {
   type        = number
   default     = 20
 }
+
+# ------------------------------------------------------------------------------
+# VPC, Private Google Access & Direct VPC Egress (network.tf)
+# ------------------------------------------------------------------------------
+variable "enable_vpc_egress" {
+  description = "Whether to provision a custom-mode VPC, Private Google Access subnet, private googleapis.com DNS, Cloud NAT, zero-trust firewall rules, and Direct VPC Egress on Cloud Run."
+  type        = bool
+  default     = true
+}
+
+variable "vpc_network_name" {
+  description = "Name of the custom-mode VPC network used for Cloud Run Direct VPC Egress."
+  type        = string
+  default     = "sec-edgar-vpc"
+}
+
+variable "vpc_subnet_cidr" {
+  description = "Primary IPv4 CIDR block for the regional Cloud Run Direct VPC Egress subnet (minimum /26 recommended by Cloud Run)."
+  type        = string
+  default     = "10.8.0.0/26"
+}

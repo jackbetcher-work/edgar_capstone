@@ -60,14 +60,15 @@ This document captures the key architectural decisions, alternatives considered,
 - **Context:** The application must never be publicly anonymous, must enforce corporate identity/RBAC, and must operate under least-privilege IAM without default Compute Engine service accounts or static secrets.
 - **Decision:**
   1. Enable **Direct Cloud Run IAP** (`iap_enabled = true` in `terraform/cicd_and_secrets.tf`, `IAP_STRICT_MODE=true`), restricting `roles/run.invoker` exclusively to the Google-managed IAP service agent (`terraform/iap_and_sso.tf`) and enforcing group/domain-only `iap_authorized_principals` via Terraform variable validation.
-  2. Run Cloud Run under a dedicated custom service account (`sec-analyst-sa`) with read-only dataset/bucket roles and a custom table-scoped append-only role (`secEdgarTelemetrySinkAppend`) on the 3 telemetry/audit tables only (`terraform/iam.tf`, `terraform/telemetry.tf`).
-  3. Authenticate GitHub Actions via keyless Workload Identity Federation (`sec-edgar-cicd-sa`, `roles/run.developer`, no JSON keys).
+  2. Route Cloud Run outbound traffic via **Direct VPC Egress** (`egress = "ALL_TRAFFIC"`) through a custom-mode VPC (`sec-edgar-vpc`) and regional subnet with **Private Google Access** (`private.googleapis.com` private DNS zone), Cloud NAT (for `www.gstatic.com` IAP JWKS verification), and **zero-trust VPC firewall rules** (default deny ingress/egress + TCP/443 allowlist) (`terraform/network.tf`).
+  3. Run Cloud Run under a dedicated custom service account (`sec-analyst-sa`) with read-only dataset/bucket roles and a custom table-scoped append-only role (`secEdgarTelemetrySinkAppend`) on the 3 telemetry/audit tables only (`terraform/iam.tf`, `terraform/telemetry.tf`).
+  4. Authenticate GitHub Actions via keyless Workload Identity Federation (`sec-edgar-cicd-sa`, `roles/run.developer`, no JSON keys).
 - **Alternatives Considered:**
-  1. *External Global Application Load Balancer + Cloud Armor + Serverless NEG + VPC-SC:* Ideal for high-QPS multi-region production, but adds fixed LB/VPC/perimeter operational overhead in a single-region sandbox environment.
+  1. *External Global Application Load Balancer + Cloud Armor + Serverless NEG + VPC-SC:* Ideal for high-QPS multi-region production, but adds fixed LB/perimeter operational overhead in a single-region sandbox environment.
   2. *Public Cloud Run with app-only JWT checks:* Weaker defense-in-depth than terminating authentication at GCP IAP before requests reach the container.
 - **Consequences & Production Network Architecture:**
-  - *Current:* Strong zero-trust identity boundary and least-privilege IAM with minimal infrastructure footprint; `ingress = "INGRESS_TRAFFIC_ALL"` is gated by IAP (`roles/run.invoker` restricted to the IAP service agent).
-  - *Production Enterprise Upgrade:* Place a Global External Application Load Balancer + Cloud CDN + **Cloud Armor** (WAF + per-user rate limiting) in front of multi-region Cloud Run (`INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER`), route egress over **Direct VPC Egress** + **Private Service Connect** to private data/cache tiers, and enclose BigQuery, GCS, Firestore, and Vertex AI inside a **VPC Service Controls (VPC-SC)** perimeter.
+  - *Current:* Strong zero-trust identity boundary, custom-mode VPC with Private Google Access and default-deny firewall rules, and least-privilege IAM; `ingress = "INGRESS_TRAFFIC_ALL"` is gated by IAP (`roles/run.invoker` restricted to the IAP service agent).
+  - *Production Enterprise Upgrade:* Place a Global External Application Load Balancer + Cloud CDN + **Cloud Armor** (WAF + per-user rate limiting) in front of multi-region Cloud Run (`INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER`), and enclose BigQuery, GCS, Firestore, and Vertex AI inside a **VPC Service Controls (VPC-SC)** perimeter.
 
 ---
 

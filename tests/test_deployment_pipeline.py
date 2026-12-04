@@ -152,16 +152,27 @@ def test_dockerfile_and_streamlined_terraform_definitions() -> None:
     # Dead IaC modules removed
     for removed_tf in (
         "cloudbuild.tf",
-        "network.tf",
         "load_balancer.tf",
         "vpc_service_controls.tf",
     ):
         assert not (tf_dir / removed_tf).exists(), f"{removed_tf} should be removed"
 
+    # Custom VPC, Private Google Access, Direct VPC Egress & zero-trust firewall rules
+    network_tf = (tf_dir / "network.tf").read_text(encoding="utf-8")
+    assert 'resource "google_compute_network" "sec_edgar_vpc"' in network_tf
+    assert re.search(r"auto_create_subnetworks\s*=\s*false", network_tf)
+    assert re.search(r"private_ip_google_access\s*=\s*true", network_tf)
+    assert 'resource "google_dns_managed_zone" "private_googleapis"' in network_tf
+    assert 'resource "google_compute_firewall" "deny_all_ingress"' in network_tf
+    assert 'resource "google_compute_firewall" "deny_all_egress"' in network_tf
+    assert 'resource "google_compute_firewall" "allow_egress_private_google_apis"' in network_tf
+
     cicd_tf = (tf_dir / "cicd_and_secrets.tf").read_text(encoding="utf-8")
     assert 'resource "google_iam_workload_identity_pool" "github_pool"' in cicd_tf
     assert 'resource "google_iam_workload_identity_pool_provider" "github_provider"' in cicd_tf
     assert 'resource "google_cloud_run_v2_service" "sec_edgar_analyst"' in cicd_tf
+    assert 'dynamic "vpc_access"' in cicd_tf
+    assert re.search(r'egress\s*=\s*"ALL_TRAFFIC"', cicd_tf)
     assert re.search(r"image\s*=\s*var\.cloud_run_initial_image", cicd_tf)
     assert "roles/run.developer" in cicd_tf
     assert "roles/run.admin" not in cicd_tf
